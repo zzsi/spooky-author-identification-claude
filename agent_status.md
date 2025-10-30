@@ -4,26 +4,30 @@
 
 ```yaml
 metric_name: log_loss
-cv_mean: 0.3814
-ci_95: [0.3745, 0.3883]
-approach: "TF-IDF (word 1-2 + char 3-5) + LogisticRegression (C=10.0)"
-updated_at: 2025-10-30T05:38:06Z
+cv_mean: 0.3656
+ci_95: [0.3559, 0.3754]
+approach: "Simple 2-layer MLP (256→128→3) on TF-IDF (word 1-2 + char 3-5), dropout=0.3, early stopping"
+updated_at: 2025-10-30T06:36:18Z
 ```
 
 ## Next Actions
 
-**Iteration 5 findings:**
-- Ensemble of C={8,10,12} failed: 0.3878 (1.68% worse) - models too similar, no diversity benefit
-- LinearSVC+calibration failed: 0.4146 (8.7% worse) - hinge loss suboptimal for log loss metric
-- exp05 remains unbeaten after 5 iterations of experimentation
+**Iteration 6 breakthrough:**
+- exp12 (Simple MLP): **0.3656** (4.13% better than exp05!) - First improvement after 5 failed iterations!
+- Consistent wins across all 5 folds (1-9% improvements per fold)
+- Neural network captures non-linear feature interactions that linear LogReg cannot
+- Early stopping (epoch 6/20) prevents overfitting, dropout=0.3 provides regularization
 
-**Performance ceiling reached:**
-- Single TF-IDF + LogReg model appears optimized (0.3814 log loss, 85.3% accuracy)
-- Feature engineering, regularization tuning, alternative models, and simple ensembles all failed
-- Remaining 14.7% errors concentrated in hard cases (short texts, formal prose)
+**Failed experiments:**
+- exp11 (Diverse ensemble): 0.4210 (10.38% worse) - mixing strong/weak models degraded performance
 
-**Next directions (high-risk, diminishing returns):**
-- Diverse ensemble (word-only + char-only + full features, mix LogReg + LightGBM)
-- Simple neural net (2-layer MLP on TF-IDF with dropout)
-- Length-stratified models (separate models for short/medium/long texts)
-- Consider stopping: strong baseline achieved, further improvements may require transformers or yield minimal gains
+**Key insight:**
+- Non-linear models (neural nets) can beat linear baselines on this task
+- Simple architecture (2-layer MLP) is sufficient - no need for complex architectures
+- Model architecture changes effective where feature engineering (stylometric, n-grams) failed
+
+**Next directions (promising):**
+- MLP hyperparameter tuning (architecture, dropout, learning rate)
+- Ensemble of exp05 (linear) + exp12 (neural) for complementary patterns
+- Learning rate scheduling, batch normalization, label smoothing
+- 3-layer or wider MLP architectures

@@ -55,44 +55,46 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan (Iteration 5)
+## Execution Plan (Iteration 6)
 **Previous best:** exp05 (TF-IDF + LogReg, C=10.0): 0.3814 ± 0.0079, CI [0.3745, 0.3883]
 
-**Key learnings from iterations 1-4:**
+**Key learnings from iterations 1-5:**
 - TF-IDF + LogReg >> LightGBM (linear models excel on high-dim sparse features)
 - Sentence embeddings performed poorly (0.6785) - semantics don't help authorship attribution
-- C=10.0 is optimal for single model (C=12/15/20/25 all worse)
-- Stylometric features degraded performance by 42.7% (negative result)
-- N-gram tuning (word trigrams, longer char n-grams) didn't improve
+- C=10.0 is optimal for single model (tested 2-25, peaked at 10)
+- Stylometric features degraded by 42.7%, n-gram tuning failed, ensemble of similar models (C values) failed (exp09: +1.68%)
+- LinearSVC+calibration failed (exp10: +8.7% worse)
 - exp05 configuration appears near-optimal for single TF-IDF model
+- **Performance ceiling:** 5 iterations failed to beat exp05
 - Current accuracy: 85.3% (14.7% error rate)
-- Shorter texts are harder to classify (24.7% error rate for 0-10 words vs 1.3% for 100+ words)
+- Shorter texts are harder (24.7% error rate for 0-10 words vs 1.3% for 100+ words)
 
-**Priority hypotheses (ranked by expected ROI):**
+**Priority hypotheses (high-risk, diminishing returns expected):**
 
-### H12: Ensemble of multiple C values ⭐⭐⭐
-**Rationale**: Models with different C values may have complementary prediction patterns. Ensemble can improve calibration.
-**Approach**: Average predictions from C={8.0, 10.0, 12.0} models (all near-optimal range)
-**Expected impact**: 1-3% improvement through better calibration (target: 0.370-0.378)
-**Time cost**: ~20 minutes
+### H16: Truly diverse ensemble (word/char/combined features + LogReg/LightGBM) ⭐⭐⭐
+**Rationale**: Previous ensemble failed because models were too similar. Need diversity in features AND algorithms. Word-only captures vocabulary, char-only captures style, combined captures both. Mix linear+boosting for complementary patterns.
+**Approach**:
+- Train 4 models: (1) word-only TF-IDF + LogReg, (2) char-only TF-IDF + LogReg, (3) full TF-IDF + LogReg, (4) full TF-IDF + LightGBM
+- Simple average of probability predictions
+**Expected impact**: 2-5% improvement if models capture complementary patterns (target: 0.360-0.375)
+**Time cost**: ~30 minutes
 
-### H13: LinearSVC alternative ⭐⭐
-**Rationale**: LinearSVC uses different loss function (hinge loss vs log loss). May have different error patterns.
-**Approach**: Test LinearSVC with probability=True, C=10.0, class_weight='balanced'
-**Expected impact**: 2-5% improvement if complementary to LogReg (target: 0.360-0.375)
-**Time cost**: ~15 minutes
+### H17: Simple MLP on TF-IDF features ⭐⭐
+**Rationale**: Neural nets can capture non-linear interactions between n-grams. May help with short text errors. Simple architecture to avoid overfitting.
+**Approach**:
+- 2-layer MLP: TF-IDF (101k) → Dense(256, ReLU, dropout=0.3) → Dense(128, ReLU, dropout=0.3) → Dense(3, softmax)
+- Early stopping on validation loss
+- CPU-friendly with PyTorch (already in requirements.txt)
+**Expected impact**: 3-8% improvement if non-linearities help (target: 0.350-0.370)
+**Time cost**: ~25 minutes
 
-### H14: SGDClassifier with log loss ⭐
-**Rationale**: Online learning may handle high-dim features differently. Fast to train.
-**Approach**: SGDClassifier with loss='log_loss', alpha=0.0001 (≈C=10), class_weight='balanced'
-**Expected impact**: 1-2% improvement if different optimization helps
-**Time cost**: ~15 minutes
-
-### H15: Ensemble of diverse models ⭐
-**Rationale**: If H13/H14 produce strong alternative models, blend with exp05
-**Approach**: Average LogReg + LinearSVC + SGD predictions
-**Expected impact**: 2-4% improvement if models are complementary
-**Time cost**: ~10 minutes (just blending)
+### H18 (Optional): Length-stratified models ⭐
+**Rationale**: Short texts have 24.7% error rate vs 1.3% for long texts. Separate models may capture length-specific patterns better.
+**Approach**:
+- Train 3 models: short (<20 words), medium (20-50), long (>50)
+- Route test samples to appropriate model based on length
+**Expected impact**: 2-4% improvement if length-specific patterns exist (target: 0.365-0.375)
+**Time cost**: ~35 minutes
 
 **Decision criteria:** Ship only if cv_mean < 0.3814 AND CIs don't overlap (non-overlapping with [0.3745, 0.3883])
 
