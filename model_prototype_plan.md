@@ -55,11 +55,16 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan
-1. Start with H1 (TF-IDF + LogReg) as baseline
-2. If time allows, run H2 (LightGBM)
-3. Optionally run H3 if first two are promising
-4. Ship submission only if new approach beats baseline with non-overlapping CIs
+## Execution Plan (Iteration 2)
+**Previous best:** exp01 (TF-IDF + LogReg): 0.4299 ± 0.0062
+
+**Priority experiments:**
+1. **Error analysis on exp01** - understand failure modes (5 min)
+2. **H3: Sentence embeddings** - test semantic features (20 min)
+3. **H1b: LogReg hyperparameter tuning** - optimize C, n-gram ranges, max_features (15 min)
+4. **Optional: Simple ensemble** - if models are complementary (5 min)
+
+**Decision criteria:** Ship only if cv_mean < 0.4299 AND CIs don't overlap
 
 ## CV Strategy
 - 5-fold StratifiedKFold (shuffle=True, random_state=42)
