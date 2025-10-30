@@ -55,16 +55,42 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan (Iteration 2)
-**Previous best:** exp01 (TF-IDF + LogReg): 0.4299 ± 0.0062
+## Execution Plan (Iteration 3)
+**Previous best:** exp04 (TF-IDF + LogReg, C=5.0): 0.3940 ± 0.0073, CI [0.3876, 0.4004]
 
-**Priority experiments:**
-1. **Error analysis on exp01** - understand failure modes (5 min)
-2. **H3: Sentence embeddings** - test semantic features (20 min)
-3. **H1b: LogReg hyperparameter tuning** - optimize C, n-gram ranges, max_features (15 min)
-4. **Optional: Simple ensemble** - if models are complementary (5 min)
+**Key learnings from iterations 1-2:**
+- TF-IDF + LogReg >> LightGBM (linear models excel on high-dim sparse features)
+- Reducing regularization (C: 2.0 → 5.0) gave 8.3% improvement
+- Sentence embeddings performed poorly (0.6785) - semantics don't help authorship attribution
+- Shorter texts are harder to classify (7.2 word difference)
+- Main confusions: EAP ↔ MWS (high overlap in formal style)
 
-**Decision criteria:** Ship only if cv_mean < 0.4299 AND CIs don't overlap
+**Priority hypotheses (ranked by expected ROI):**
+
+### H5: Fine-grained regularization tuning ⭐⭐⭐
+**Rationale**: C=5.0 beat C=2.0 significantly. Optimal C likely in [3, 10] range.
+**Approach**: Test C ∈ {3, 4, 6, 8, 10} with same features as exp04
+**Expected impact**: 1-3% improvement (target: 0.380-0.390)
+**Time cost**: ~15 minutes
+
+### H6: Stylometric features ⭐⭐
+**Rationale**: Authors have distinctive punctuation/structure patterns. May help with short texts and EAP/MWS confusion.
+**Approach**: Add features like:
+- Punctuation ratios (!?;:,.)
+- Avg/std sentence length
+- Vocabulary richness (unique words / total words)
+- Capital letter usage
+- Exclamation/question frequency
+**Expected impact**: 2-5% improvement if orthogonal to TF-IDF
+**Time cost**: ~20 minutes
+
+### H7: Error-driven feature engineering ⭐
+**Rationale**: exp04 errors concentrated on short texts. Length-aware features may help.
+**Approach**: Add interaction terms: TF-IDF × text_length_bin
+**Expected impact**: 1-2% improvement on hard cases
+**Time cost**: ~15 minutes
+
+**Decision criteria:** Ship only if cv_mean < 0.3940 AND CIs don't overlap (non-overlapping with [0.3876, 0.4004])
 
 ## CV Strategy
 - 5-fold StratifiedKFold (shuffle=True, random_state=42)
