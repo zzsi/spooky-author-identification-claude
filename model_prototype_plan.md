@@ -55,10 +55,10 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan (Iteration 9)
+## Execution Plan (Iteration 10)
 **Previous best:** exp15 (Multi-seed ensemble, 3 seeds): 0.3447 ± 0.0070, CI [0.3360, 0.3534]
 
-**Key learnings from iterations 1-8:**
+**Key learnings from iterations 1-9:**
 - TF-IDF + LogReg >> LightGBM (linear models excel on high-dim sparse features)
 - Sentence embeddings performed poorly (0.6785) - semantics don't help authorship attribution
 - C=10.0 is optimal for LogReg (tested 2-25, peaked at 10)
@@ -69,31 +69,46 @@
 - **BREAKTHROUGH in iter 8:** Multi-seed ensemble (3 seeds) achieved 0.3447, 1.38% better than iter 7
 - Learning rate 0.0005 optimal for MLP (tested in exp13)
 - Constant lr > cosine annealing for early stopping scenarios (exp16: worse by 3.09%)
-- Multi-seed ensembling highly effective for variance reduction
+- Multi-seed ensembling highly effective for variance reduction (3 seeds optimal)
+- **Iteration 9 findings:**
+  - 5 seeds worse than 3 seeds (exp17: 0.3541, +2.72%) - more seeds add noise, not diversity
+  - BatchNorm catastrophically fails with sparse TF-IDF (exp18: 0.4799, +36%) - incompatible with sparse data
+  - 3 seeds is optimal sweet spot for multi-seed ensembling
 - Current accuracy: ~88.6% (estimated from exp15)
-- Diminishing returns observed: 4.40% → 1.38%
+- Diminishing returns observed: 4.40% → 1.38% → negative returns
+- Approaching task ceiling (~90% accuracy)
 
-**Priority hypotheses (further variance reduction and stability):**
+**Priority hypotheses (fundamentally different approaches):**
 
-### H25: 5-seed ensemble ⭐⭐⭐⭐
-**Rationale**: Extending from 3 to 5 seeds may provide further variance reduction. Diminishing returns expected but could push us closer to optimal performance.
+### H27: Stacking Ensemble with Meta-Learner ⭐⭐⭐⭐⭐
+**Rationale**: Instead of fixed weights (0.3/0.7), train a meta-learner (LogReg) on out-of-fold predictions from base models. May learn better per-sample weighting and capture complementary patterns.
 **Approach**:
-- Train MLP (256→128, dropout=0.3, lr=0.0005) with seeds {42, 123, 456, 789, 1011}
-- Train LogReg (C=10.0) with seeds {42, 123, 456, 789, 1011}
-- Average predictions across all 10 models (5 LogReg + 5 MLP)
+- Stage 1: Generate out-of-fold predictions from LogReg (C=10) and MLP (lr=0.0005) on train set
+- Stage 2: Train LogReg meta-learner on concatenated OOF predictions (6 features: 3 proba per model)
+- Use 3 seeds for each base model for variance reduction
 - 5-fold StratifiedKFold CV
-- Use optimal weights from exp15 (LogReg=0.3, MLP=0.7)
-**Expected impact**: 0.5-1.0% improvement from additional variance reduction (target: 0.341-0.345)
-**Time cost**: ~50 minutes
+**Expected impact**: 0.5-1.5% improvement if meta-learner finds better combination (target: 0.340-0.345)
+**Time cost**: ~30 minutes
 
-### H26: Batch Normalization MLP ⭐⭐⭐
-**Rationale**: BatchNorm can stabilize training and reduce internal covariate shift, potentially allowing better convergence and generalization.
+### H28: Learned Ensemble Weights (Per-Sample) ⭐⭐⭐⭐
+**Rationale**: Fixed 0.3/0.7 weights may be suboptimal. Train a small meta-model to predict optimal weights per sample based on prediction confidence/uncertainty.
 **Approach**:
-- 2-layer with BN: TF-IDF → Dense(256) → BN → ReLU → Dropout(0.3) → Dense(128) → BN → ReLU → Dropout(0.3) → Dense(3, softmax)
-- Adam lr=0.0005, early stopping (patience=5)
-- Single seed=42 for quick testing
-**Expected impact**: 0.5-1.5% improvement if BN helps convergence (target: 0.340-0.345)
-**Time cost**: ~25 minutes
+- Extract confidence features: prediction entropy, max probability, prediction agreement between models
+- Train small MLP (8 → 4 → 2) to predict optimal weights per sample
+- Use cross-validation to avoid overfitting
+- 3 seeds for base models
+**Expected impact**: 0.3-1.0% improvement if per-sample weights help (target: 0.341-0.345)
+**Time cost**: ~20 minutes
+
+### H29: Diversity-Driven Seed Selection ⭐⭐⭐
+**Rationale**: Not all seeds contribute equally. Analyze which seeds provide most diversity and select optimal subset.
+**Approach**:
+- Train 5-7 different seeds: {42, 123, 456, 789, 1011, 2048, 3141}
+- Compute prediction diversity metrics (pairwise disagreement, ensemble diversity)
+- Select top 3 seeds that maximize diversity
+- Test if selected seeds outperform default {42, 123, 456}
+**Expected impact**: 0.2-0.8% improvement if seed selection matters (target: 0.342-0.345)
+**Time cost**: ~15 minutes
 
 **Decision criteria:** Ship only if cv_mean < 0.3447 AND (CIs don't overlap with [0.3360, 0.3534] OR consistent per-fold wins)
 
