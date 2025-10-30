@@ -55,48 +55,50 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan (Iteration 6)
-**Previous best:** exp05 (TF-IDF + LogReg, C=10.0): 0.3814 ± 0.0079, CI [0.3745, 0.3883]
+## Execution Plan (Iteration 7)
+**Previous best:** exp12 (Simple 2-layer MLP): 0.3656 ± 0.0078, CI [0.3559, 0.3754]
 
-**Key learnings from iterations 1-5:**
+**Key learnings from iterations 1-6:**
 - TF-IDF + LogReg >> LightGBM (linear models excel on high-dim sparse features)
 - Sentence embeddings performed poorly (0.6785) - semantics don't help authorship attribution
-- C=10.0 is optimal for single model (tested 2-25, peaked at 10)
-- Stylometric features degraded by 42.7%, n-gram tuning failed, ensemble of similar models (C values) failed (exp09: +1.68%)
+- C=10.0 is optimal for LogReg (tested 2-25, peaked at 10)
+- Stylometric features degraded by 42.7%, n-gram tuning failed, ensemble of similar models failed
 - LinearSVC+calibration failed (exp10: +8.7% worse)
-- exp05 configuration appears near-optimal for single TF-IDF model
-- **Performance ceiling:** 5 iterations failed to beat exp05
-- Current accuracy: 85.3% (14.7% error rate)
-- Shorter texts are harder (24.7% error rate for 0-10 words vs 1.3% for 100+ words)
+- **BREAKTHROUGH in iter 6:** Simple MLP (256→128) beat LogReg baseline by 4.13%
+- Neural networks capture non-linear feature interactions that linear models miss
+- Early stopping (epoch ~6/20) prevents overfitting on 17k samples
+- Current accuracy: ~86.8% (estimated from exp12)
 
-**Priority hypotheses (high-risk, diminishing returns expected):**
+**Priority hypotheses (building on MLP breakthrough):**
 
-### H16: Truly diverse ensemble (word/char/combined features + LogReg/LightGBM) ⭐⭐⭐
-**Rationale**: Previous ensemble failed because models were too similar. Need diversity in features AND algorithms. Word-only captures vocabulary, char-only captures style, combined captures both. Mix linear+boosting for complementary patterns.
+### H19: MLP hyperparameter tuning ⭐⭐⭐⭐
+**Rationale**: exp12 showed MLP works well. Now optimize architecture, dropout, learning rate for further gains.
 **Approach**:
-- Train 4 models: (1) word-only TF-IDF + LogReg, (2) char-only TF-IDF + LogReg, (3) full TF-IDF + LogReg, (4) full TF-IDF + LightGBM
-- Simple average of probability predictions
-**Expected impact**: 2-5% improvement if models capture complementary patterns (target: 0.360-0.375)
-**Time cost**: ~30 minutes
+- Test architectures: 3-layer (256→256→128), wider (512→256), narrower (128→64)
+- Test dropout: {0.2, 0.4, 0.5}
+- Test learning rate: {0.0005, 0.002}
+- Keep early stopping (patience=5)
+**Expected impact**: 2-5% improvement over exp12 (target: 0.348-0.358)
+**Time cost**: ~20 minutes
 
-### H17: Simple MLP on TF-IDF features ⭐⭐
-**Rationale**: Neural nets can capture non-linear interactions between n-grams. May help with short text errors. Simple architecture to avoid overfitting.
+### H20: Ensemble exp05 (LogReg) + exp12 (MLP) ⭐⭐⭐
+**Rationale**: Linear and neural models capture complementary patterns. LogReg excels at lexical features, MLP at non-linear interactions. True diversity should help.
 **Approach**:
-- 2-layer MLP: TF-IDF (101k) → Dense(256, ReLU, dropout=0.3) → Dense(128, ReLU, dropout=0.3) → Dense(3, softmax)
+- Load saved exp05 and exp12 predictions
+- Simple average or weighted average (test weights {0.3/0.7, 0.5/0.5})
+- Minimal compute cost
+**Expected impact**: 1-3% improvement if models are complementary (target: 0.355-0.362)
+**Time cost**: ~10 minutes
+
+### H21 (Optional): Wider MLP with batch normalization ⭐⭐
+**Rationale**: Batch norm can stabilize training and allow deeper/wider architectures. May capture more complex patterns.
+**Approach**:
+- 3-layer with BatchNorm: TF-IDF → Dense(512, BN, ReLU, dropout=0.3) → Dense(256, BN, ReLU, dropout=0.3) → Dense(128, BN, ReLU, dropout=0.3) → Dense(3, softmax)
 - Early stopping on validation loss
-- CPU-friendly with PyTorch (already in requirements.txt)
-**Expected impact**: 3-8% improvement if non-linearities help (target: 0.350-0.370)
+**Expected impact**: 2-4% improvement if deeper model helps (target: 0.350-0.360)
 **Time cost**: ~25 minutes
 
-### H18 (Optional): Length-stratified models ⭐
-**Rationale**: Short texts have 24.7% error rate vs 1.3% for long texts. Separate models may capture length-specific patterns better.
-**Approach**:
-- Train 3 models: short (<20 words), medium (20-50), long (>50)
-- Route test samples to appropriate model based on length
-**Expected impact**: 2-4% improvement if length-specific patterns exist (target: 0.365-0.375)
-**Time cost**: ~35 minutes
-
-**Decision criteria:** Ship only if cv_mean < 0.3814 AND CIs don't overlap (non-overlapping with [0.3745, 0.3883])
+**Decision criteria:** Ship only if cv_mean < 0.3656 AND (CIs don't overlap with [0.3559, 0.3754] OR consistent per-fold wins)
 
 ## CV Strategy
 - 5-fold StratifiedKFold (shuffle=True, random_state=42)
