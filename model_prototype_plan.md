@@ -55,50 +55,51 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan (Iteration 7)
-**Previous best:** exp12 (Simple 2-layer MLP): 0.3656 ± 0.0078, CI [0.3559, 0.3754]
+## Execution Plan (Iteration 8)
+**Previous best:** exp14 (Ensemble LogReg + MLP): 0.3495 ± 0.0074, CI [0.3403, 0.3586]
 
-**Key learnings from iterations 1-6:**
+**Key learnings from iterations 1-7:**
 - TF-IDF + LogReg >> LightGBM (linear models excel on high-dim sparse features)
 - Sentence embeddings performed poorly (0.6785) - semantics don't help authorship attribution
 - C=10.0 is optimal for LogReg (tested 2-25, peaked at 10)
 - Stylometric features degraded by 42.7%, n-gram tuning failed, ensemble of similar models failed
 - LinearSVC+calibration failed (exp10: +8.7% worse)
 - **BREAKTHROUGH in iter 6:** Simple MLP (256→128) beat LogReg baseline by 4.13%
-- Neural networks capture non-linear feature interactions that linear models miss
-- Early stopping (epoch ~6/20) prevents overfitting on 17k samples
-- Current accuracy: ~86.8% (estimated from exp12)
+- **BREAKTHROUGH in iter 7:** Ensemble (LogReg 30% + MLP 70%) achieved 0.3495, 8.34% better than linear baseline
+- Learning rate 0.0005 optimal for MLP (tested in exp13)
+- Current accuracy: ~88.2% (estimated from exp14)
 
-**Priority hypotheses (building on MLP breakthrough):**
+**Priority hypotheses (building on ensemble success):**
 
-### H19: MLP hyperparameter tuning ⭐⭐⭐⭐
-**Rationale**: exp12 showed MLP works well. Now optimize architecture, dropout, learning rate for further gains.
+### H22: Multi-seed ensemble (3 seeds) ⭐⭐⭐⭐
+**Rationale**: Training with different random seeds produces diverse models that may capture different patterns. Averaging predictions reduces variance and improves robustness.
 **Approach**:
-- Test architectures: 3-layer (256→256→128), wider (512→256), narrower (128→64)
-- Test dropout: {0.2, 0.4, 0.5}
-- Test learning rate: {0.0005, 0.002}
-- Keep early stopping (patience=5)
-**Expected impact**: 2-5% improvement over exp12 (target: 0.348-0.358)
+- Train MLP (256→128, dropout=0.3, lr=0.0005) with seeds {42, 123, 456}
+- Train LogReg (C=10.0) with seeds {42, 123, 456}
+- Average predictions across all 6 models
+- 5-fold StratifiedKFold CV
+**Expected impact**: 1-2% improvement from variance reduction (target: 0.343-0.349)
+**Time cost**: ~35 minutes
+
+### H23: MLP with cosine annealing LR schedule ⭐⭐⭐
+**Rationale**: Cosine annealing gradually reduces learning rate, allowing better fine-grained optimization near convergence. May find better local minima.
+**Approach**:
+- Same architecture: 256→128, dropout=0.3
+- Start with lr=0.001, cosine decay to 0.0001 over epochs
+- CosineAnnealingLR scheduler
+- Early stopping (patience=5) on validation loss
+**Expected impact**: 1-2% improvement from better convergence (target: 0.345-0.350)
 **Time cost**: ~20 minutes
 
-### H20: Ensemble exp05 (LogReg) + exp12 (MLP) ⭐⭐⭐
-**Rationale**: Linear and neural models capture complementary patterns. LogReg excels at lexical features, MLP at non-linear interactions. True diversity should help.
+### H24 (Optional): Batch Normalization MLP ⭐⭐
+**Rationale**: BatchNorm can stabilize training and reduce internal covariate shift, potentially allowing deeper architectures.
 **Approach**:
-- Load saved exp05 and exp12 predictions
-- Simple average or weighted average (test weights {0.3/0.7, 0.5/0.5})
-- Minimal compute cost
-**Expected impact**: 1-3% improvement if models are complementary (target: 0.355-0.362)
-**Time cost**: ~10 minutes
+- 2-layer with BN: TF-IDF → Dense(256, BN, ReLU, dropout=0.3) → Dense(128, BN, ReLU, dropout=0.3) → Dense(3, softmax)
+- Adam lr=0.0005, early stopping (patience=5)
+**Expected impact**: 1-2% improvement if BN helps (target: 0.345-0.350)
+**Time cost**: ~20 minutes
 
-### H21 (Optional): Wider MLP with batch normalization ⭐⭐
-**Rationale**: Batch norm can stabilize training and allow deeper/wider architectures. May capture more complex patterns.
-**Approach**:
-- 3-layer with BatchNorm: TF-IDF → Dense(512, BN, ReLU, dropout=0.3) → Dense(256, BN, ReLU, dropout=0.3) → Dense(128, BN, ReLU, dropout=0.3) → Dense(3, softmax)
-- Early stopping on validation loss
-**Expected impact**: 2-4% improvement if deeper model helps (target: 0.350-0.360)
-**Time cost**: ~25 minutes
-
-**Decision criteria:** Ship only if cv_mean < 0.3656 AND (CIs don't overlap with [0.3559, 0.3754] OR consistent per-fold wins)
+**Decision criteria:** Ship only if cv_mean < 0.3495 AND (CIs don't overlap with [0.3403, 0.3586] OR consistent per-fold wins)
 
 ## CV Strategy
 - 5-fold StratifiedKFold (shuffle=True, random_state=42)
