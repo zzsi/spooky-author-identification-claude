@@ -55,48 +55,44 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan (Iteration 4)
+## Execution Plan (Iteration 5)
 **Previous best:** exp05 (TF-IDF + LogReg, C=10.0): 0.3814 ± 0.0079, CI [0.3745, 0.3883]
 
-**Key learnings from iterations 1-3:**
+**Key learnings from iterations 1-4:**
 - TF-IDF + LogReg >> LightGBM (linear models excel on high-dim sparse features)
 - Sentence embeddings performed poorly (0.6785) - semantics don't help authorship attribution
-- Monotonic improvement with weaker regularization: C=2.0 → 5.0 → 10.0
-- Shorter texts are harder to classify (24.7% error rate for 0-10 words vs 1.3% for 100+ words)
-- Main confusions: MWS→EAP (11%), HPL→EAP (10.2%)
+- C=10.0 is optimal for single model (C=12/15/20/25 all worse)
+- Stylometric features degraded performance by 42.7% (negative result)
+- N-gram tuning (word trigrams, longer char n-grams) didn't improve
+- exp05 configuration appears near-optimal for single TF-IDF model
 - Current accuracy: 85.3% (14.7% error rate)
+- Shorter texts are harder to classify (24.7% error rate for 0-10 words vs 1.3% for 100+ words)
 
 **Priority hypotheses (ranked by expected ROI):**
 
-### H8: Continue regularization tuning ⭐⭐⭐
-**Rationale**: C showed monotonic improvement (2.0→5.0→10.0). May not have reached optimal yet.
-**Approach**: Test C ∈ {12, 15, 20, 25} with same features as exp05
-**Expected impact**: 1-2% improvement if trend continues (target: 0.365-0.375)
+### H12: Ensemble of multiple C values ⭐⭐⭐
+**Rationale**: Models with different C values may have complementary prediction patterns. Ensemble can improve calibration.
+**Approach**: Average predictions from C={8.0, 10.0, 12.0} models (all near-optimal range)
+**Expected impact**: 1-3% improvement through better calibration (target: 0.370-0.378)
 **Time cost**: ~20 minutes
 
-### H9: Stylometric features ⭐⭐⭐
-**Rationale**: Authors have distinctive punctuation/structure patterns. May help with short texts and EAP confusions.
-**Approach**: Add TF-IDF + stylometric features:
-- Punctuation ratios (!?;:,.)
-- Sentence length stats (mean, std, median)
-- Vocabulary richness (unique words / total words)
-- Capital letter usage
-- Word length stats
-- Exclamation/question frequency
-**Expected impact**: 3-5% improvement if orthogonal to TF-IDF
-**Time cost**: ~25 minutes
-
-### H10: Better n-gram ranges ⭐⭐
-**Rationale**: With optimal C, longer n-grams may capture more author-specific patterns.
-**Approach**: Test char n-grams (3-6) or (4-6), word trigrams (1-3) with C=10
-**Expected impact**: 1-3% improvement
+### H13: LinearSVC alternative ⭐⭐
+**Rationale**: LinearSVC uses different loss function (hinge loss vs log loss). May have different error patterns.
+**Approach**: Test LinearSVC with probability=True, C=10.0, class_weight='balanced'
+**Expected impact**: 2-5% improvement if complementary to LogReg (target: 0.360-0.375)
 **Time cost**: ~15 minutes
 
-### H11: Feature engineering for short texts ⭐
-**Rationale**: exp05 errors concentrated on short texts (24.7% error rate for 0-10 words).
-**Approach**: Add text length bins as categorical features, interaction with author patterns
-**Expected impact**: 1-2% improvement on hard cases
+### H14: SGDClassifier with log loss ⭐
+**Rationale**: Online learning may handle high-dim features differently. Fast to train.
+**Approach**: SGDClassifier with loss='log_loss', alpha=0.0001 (≈C=10), class_weight='balanced'
+**Expected impact**: 1-2% improvement if different optimization helps
 **Time cost**: ~15 minutes
+
+### H15: Ensemble of diverse models ⭐
+**Rationale**: If H13/H14 produce strong alternative models, blend with exp05
+**Approach**: Average LogReg + LinearSVC + SGD predictions
+**Expected impact**: 2-4% improvement if models are complementary
+**Time cost**: ~10 minutes (just blending)
 
 **Decision criteria:** Ship only if cv_mean < 0.3814 AND CIs don't overlap (non-overlapping with [0.3745, 0.3883])
 
