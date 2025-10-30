@@ -55,42 +55,50 @@
 **Expected impact**: 2-5% improvement over best single model
 **Time cost**: ~5 minutes (just inference + blending)
 
-## Execution Plan (Iteration 3)
-**Previous best:** exp04 (TF-IDF + LogReg, C=5.0): 0.3940 ± 0.0073, CI [0.3876, 0.4004]
+## Execution Plan (Iteration 4)
+**Previous best:** exp05 (TF-IDF + LogReg, C=10.0): 0.3814 ± 0.0079, CI [0.3745, 0.3883]
 
-**Key learnings from iterations 1-2:**
+**Key learnings from iterations 1-3:**
 - TF-IDF + LogReg >> LightGBM (linear models excel on high-dim sparse features)
-- Reducing regularization (C: 2.0 → 5.0) gave 8.3% improvement
 - Sentence embeddings performed poorly (0.6785) - semantics don't help authorship attribution
-- Shorter texts are harder to classify (7.2 word difference)
-- Main confusions: EAP ↔ MWS (high overlap in formal style)
+- Monotonic improvement with weaker regularization: C=2.0 → 5.0 → 10.0
+- Shorter texts are harder to classify (24.7% error rate for 0-10 words vs 1.3% for 100+ words)
+- Main confusions: MWS→EAP (11%), HPL→EAP (10.2%)
+- Current accuracy: 85.3% (14.7% error rate)
 
 **Priority hypotheses (ranked by expected ROI):**
 
-### H5: Fine-grained regularization tuning ⭐⭐⭐
-**Rationale**: C=5.0 beat C=2.0 significantly. Optimal C likely in [3, 10] range.
-**Approach**: Test C ∈ {3, 4, 6, 8, 10} with same features as exp04
-**Expected impact**: 1-3% improvement (target: 0.380-0.390)
-**Time cost**: ~15 minutes
-
-### H6: Stylometric features ⭐⭐
-**Rationale**: Authors have distinctive punctuation/structure patterns. May help with short texts and EAP/MWS confusion.
-**Approach**: Add features like:
-- Punctuation ratios (!?;:,.)
-- Avg/std sentence length
-- Vocabulary richness (unique words / total words)
-- Capital letter usage
-- Exclamation/question frequency
-**Expected impact**: 2-5% improvement if orthogonal to TF-IDF
+### H8: Continue regularization tuning ⭐⭐⭐
+**Rationale**: C showed monotonic improvement (2.0→5.0→10.0). May not have reached optimal yet.
+**Approach**: Test C ∈ {12, 15, 20, 25} with same features as exp05
+**Expected impact**: 1-2% improvement if trend continues (target: 0.365-0.375)
 **Time cost**: ~20 minutes
 
-### H7: Error-driven feature engineering ⭐
-**Rationale**: exp04 errors concentrated on short texts. Length-aware features may help.
-**Approach**: Add interaction terms: TF-IDF × text_length_bin
+### H9: Stylometric features ⭐⭐⭐
+**Rationale**: Authors have distinctive punctuation/structure patterns. May help with short texts and EAP confusions.
+**Approach**: Add TF-IDF + stylometric features:
+- Punctuation ratios (!?;:,.)
+- Sentence length stats (mean, std, median)
+- Vocabulary richness (unique words / total words)
+- Capital letter usage
+- Word length stats
+- Exclamation/question frequency
+**Expected impact**: 3-5% improvement if orthogonal to TF-IDF
+**Time cost**: ~25 minutes
+
+### H10: Better n-gram ranges ⭐⭐
+**Rationale**: With optimal C, longer n-grams may capture more author-specific patterns.
+**Approach**: Test char n-grams (3-6) or (4-6), word trigrams (1-3) with C=10
+**Expected impact**: 1-3% improvement
+**Time cost**: ~15 minutes
+
+### H11: Feature engineering for short texts ⭐
+**Rationale**: exp05 errors concentrated on short texts (24.7% error rate for 0-10 words).
+**Approach**: Add text length bins as categorical features, interaction with author patterns
 **Expected impact**: 1-2% improvement on hard cases
 **Time cost**: ~15 minutes
 
-**Decision criteria:** Ship only if cv_mean < 0.3940 AND CIs don't overlap (non-overlapping with [0.3876, 0.4004])
+**Decision criteria:** Ship only if cv_mean < 0.3814 AND CIs don't overlap (non-overlapping with [0.3745, 0.3883])
 
 ## CV Strategy
 - 5-fold StratifiedKFold (shuffle=True, random_state=42)
